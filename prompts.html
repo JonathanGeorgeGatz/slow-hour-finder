@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>The Slow Hour Finder — the prompts</title>
+<style>body{font-family:ui-monospace,Menlo,Consolas,monospace;background:#F7F6F2;color:#22242A;max-width:900px;margin:0 auto;padding:30px 20px;font-size:14px;line-height:1.5}
+h1{font-family:system-ui,sans-serif;color:#1F3C88;font-size:22px}pre{white-space:pre-wrap;background:#fff;border:1px solid #DDD8CC;border-radius:10px;padding:18px}
+a{color:#1F3C88}</style></head>
+<body><h1>The Slow Hour Finder — the three prompts</h1>
+<p><a href="index.html">&larr; back to the tool</a></p>
+<pre>THE SLOW HOUR FINDER — the three prompts, exactly as typed on camera
+=====================================================================
+
+PROMPT 1 (the innocent one — produces wrong build v1, shipped as v1_engine.js)
+------------------------------------------------------------------------------
+Here are two exports from my shop: hourly net sales from the till (sales.csv:
+date,hour,net_sales) and the staff timesheet (timesheet.csv:
+employee,role,hourly_rate,clock_in,clock_out,unpaid_break_min). Build me a
+single-file web page I can paste both into. Tell me which hours cost more in
+staffing than they bring in, and what my labor runs overall.
+
+PROMPT 2 (the frame — produces wrong build v2, shipped as v2_engine.js)
+------------------------------------------------------------------------------
+Rebuild it under these rules, exactly:
+- Money is integer cents end to end; never floats.
+- Judge RECURRING WINDOWS: weekday x hour (every Tuesday 3pm is one thing),
+  aggregated across whatever dates the sales file covers.
+- Weeks begin Monday. Overtime is ONLY the minutes past the weekly threshold,
+  paid at the multiplier, and belongs to the latest hours of the shift that
+  crossed the line.
+- Unpaid breaks come out of the hours they interrupt, not anywhere else.
+- Negative sales hours are real (refunds). Do not clamp them.
+- Any row you cannot read is REFUSED out loud with its row number and reason —
+  including a missing clock-out. Never guess.
+- Verdicts per window against a target labor %: slow (past twice the target),
+  heavy (past it), healthy, floor (would flag, but labor is at the minimum
+  staffing cost — excused), prep (labor while the till is closed — listed,
+  not judged).
+- Dials, all adjustable: target %, minimum staff, OT threshold, OT multiplier.
+
+PROMPT 3 (the lawyer pass — produces the shipped page)
+------------------------------------------------------------------------------
+Harden it like it will be audited:
+- Derive the calendar from first principles (leap years included); an
+  impossible date is refused by name, never rolled forward.
+- Apportion each unpaid break across its hours by largest remainder; integer
+  minutes only, round half up where division happens.
+- Before rendering anything, cross-examine yourself: build the labor ledger
+  two independent ways and reconcile to the cent; reconcile sales against
+  every accepted row; re-add every shift&#x27;s minutes; re-derive every verdict
+  backwards; cap refusals at a tenth of each file.
+- If any audit fails or refusals pass 10%, render nothing but one line:
+  DO NOT STAFF FROM THIS PAGE.
+- No network calls, no clock: &quot;today&quot; is whatever the sales file says.
+- Keep the dials labeled as judgments, and show your refusals and audits on
+  the page where the user can read them.
+</pre></body></html>

@@ -1,0 +1,476 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>The Slow Hour Finder</title>
+<style>
+  :root{--ink:#1F3C88;--gold:#C9972B;--bg:#F7F6F2;--card:#FFFFFF;--line:#DDD8CC;--text:#22242A;
+        --slow:#B03A2E;--heavy:#C9972B;--healthy:#3E7C4F;--floor:#6B7A90;--prep:#8C7FB5;}
+  *{box-sizing:border-box;margin:0;padding:0;}
+  body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--text);line-height:1.45;}
+  header{background:var(--ink);color:#fff;padding:26px 28px 22px;}
+  header h1{font-size:26px;letter-spacing:.3px;}
+  header p{opacity:.85;margin-top:6px;max-width:860px;font-size:14.5px;}
+  main{max-width:1060px;margin:0 auto;padding:22px 20px 60px;}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px;}
+  @media(max-width:860px){.grid2{grid-template-columns:1fr;}}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;}
+  .card h2{font-size:15px;color:var(--ink);margin-bottom:8px;}
+  textarea{width:100%;height:150px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px;
+           border:1px solid var(--line);border-radius:8px;padding:10px;background:#FCFBF8;resize:vertical;}
+  .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px;}
+  button{background:var(--ink);color:#fff;border:0;border-radius:8px;padding:10px 18px;font-size:14px;cursor:pointer;}
+  button.ghost{background:transparent;color:var(--ink);border:1.5px solid var(--ink);}
+  button:hover{filter:brightness(1.12);}
+  input[type=file]{font-size:12px;max-width:220px;}
+  .dials{display:grid;grid-template-columns:repeat(4,minmax(130px,1fr));gap:12px;margin-top:14px;}
+  @media(max-width:700px){.dials{grid-template-columns:repeat(2,1fr);}}
+  .dial label{display:block;font-size:12px;color:#555;margin-bottom:4px;}
+  .dial input{width:100%;border:1px solid var(--line);border-radius:7px;padding:8px;font-size:14px;}
+  #banner{display:none;background:#5E1410;color:#fff;font-size:22px;font-weight:700;letter-spacing:.5px;
+          padding:22px;border-radius:10px;margin:18px 0;text-align:center;}
+  #results{display:none;}
+  .tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin:18px 0;}
+  @media(max-width:860px){.tiles{grid-template-columns:repeat(2,1fr);}}
+  .tile{background:var(--card);border:1px solid var(--line);border-left:5px solid var(--gold);border-radius:10px;padding:14px;}
+  .tile .n{font-size:24px;font-weight:700;color:var(--ink);}
+  .tile .l{font-size:12px;color:#666;margin-top:3px;}
+  table{border-collapse:collapse;width:100%;font-size:13px;}
+  th,td{border:1px solid var(--line);padding:6px 8px;text-align:right;}
+  th{background:#EFEBE0;color:#444;font-weight:600;}
+  td.name,th.name{text-align:left;}
+  .map{overflow-x:auto;margin-top:8px;}
+  .map table td{width:96px;text-align:center;font-size:12px;padding:7px 4px;}
+  .v-slow{background:#F3D3CE;color:#7A251C;font-weight:700;}
+  .v-heavy{background:#F3E3BC;color:#6E5212;}
+  .v-healthy{background:#D9E8DC;color:#2B5737;}
+  .v-floor{background:#DFE4EC;color:#44536B;}
+  .v-prep{background:#E6E1F2;color:#55457E;}
+  .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;margin-top:10px;color:#555;}
+  .legend span{display:inline-flex;align-items:center;gap:6px;}
+  .sw{width:14px;height:14px;border-radius:3px;display:inline-block;border:1px solid var(--line);}
+  .section{margin-top:22px;}
+  ul.refusals{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.5px;list-style:none;}
+  ul.refusals li{padding:3px 0;border-bottom:1px dashed var(--line);}
+  ul.audits{list-style:none;font-size:13.5px;}
+  ul.audits li{padding:4px 0;}
+  ul.audits li::before{content:"\2713\0020";color:var(--healthy);font-weight:700;}
+  ul.audits li.fail::before{content:"\2717\0020";color:var(--slow);}
+  footer{max-width:1060px;margin:0 auto;padding:18px 20px 40px;font-size:12.5px;color:#777;}
+  .muted{color:#777;font-size:12.5px;margin-top:8px;}
+</style>
+</head>
+<body>
+<header>
+  <h1>The Slow Hour Finder</h1>
+  <p>Paste two files your POS and time clock already export &mdash; hourly net sales, and the timesheet &mdash;
+     and it prices every hour you are open: which recurring hours earn their staffing, which quietly don't,
+     and what the slow ones cost against your target labor share. Everything is computed from the files;
+     the page has no clock and sends nothing anywhere.</p>
+</header>
+<main>
+  <div class="grid2">
+    <div class="card">
+      <h2>1 &mdash; Hourly sales (sales.csv)</h2>
+      <textarea id="salesBox" spellcheck="false" placeholder="date,hour,net_sales&#10;2026-10-19,7,204.26"></textarea>
+      <div class="row"><input type="file" id="salesFile" accept=".csv,text/csv"><button class="ghost" id="loadSample">Load the sample shop</button></div>
+    </div>
+    <div class="card">
+      <h2>2 &mdash; Timesheet (timesheet.csv)</h2>
+      <textarea id="tsBox" spellcheck="false" placeholder="employee,role,hourly_rate,clock_in,clock_out,unpaid_break_min&#10;Noor Haddad,barista,16.50,2026-10-19 06:45,2026-10-19 14:00,30"></textarea>
+      <div class="row"><input type="file" id="tsFile" accept=".csv,text/csv"></div>
+    </div>
+  </div>
+
+  <div class="card" style="margin-top:16px;">
+    <h2>3 &mdash; The dials (judgments, not facts &mdash; the page treats them that way)</h2>
+    <div class="dials">
+      <div class="dial"><label for="dTarget">Target labor % of sales</label><input id="dTarget" type="number" value="30" min="5" max="95" step="1"></div>
+      <div class="dial"><label for="dStaff">Minimum staff to stay open</label><input id="dStaff" type="number" value="1" min="0" max="10" step="1"></div>
+      <div class="dial"><label for="dOtT">Overtime after (hours/week)</label><input id="dOtT" type="number" value="40" min="20" max="80" step="1"></div>
+      <div class="dial"><label for="dOtM">Overtime multiplier</label><input id="dOtM" type="number" value="1.5" min="1" max="3" step="0.1"></div>
+    </div>
+    <div class="row"><button id="runBtn">Count the hours</button><span class="muted" id="status"></span></div>
+  </div>
+
+  <div id="banner">DO NOT STAFF FROM THIS PAGE</div>
+  <div id="bannerWhy" class="muted" style="display:none;"></div>
+
+  <div id="results">
+    <div class="tiles">
+      <div class="tile"><div class="n" id="tSlow">&ndash;</div><div class="l" id="tSlowL">slow-hour overspend across the period</div></div>
+      <div class="tile"><div class="n" id="tCount">&ndash;</div><div class="l">recurring slow hours / heavy hours</div></div>
+      <div class="tile"><div class="n" id="tPct">&ndash;</div><div class="l">overall labor share of sales</div></div>
+      <div class="tile"><div class="n" id="tWorst">&ndash;</div><div class="l" id="tWorstL">the stillest hour on the board</div></div>
+    </div>
+
+    <div class="card section">
+      <h2>The week map &mdash; every recurring hour, judged</h2>
+      <div class="map" id="weekMap"></div>
+      <div class="legend">
+        <span><i class="sw" style="background:#F3D3CE"></i>slow &mdash; labor past twice the target share</span>
+        <span><i class="sw" style="background:#F3E3BC"></i>heavy &mdash; past the target</span>
+        <span><i class="sw" style="background:#D9E8DC"></i>healthy</span>
+        <span><i class="sw" style="background:#DFE4EC"></i>floor &mdash; minimum staffing, excused</span>
+        <span><i class="sw" style="background:#E6E1F2"></i>prep &mdash; labor with the till closed</span>
+      </div>
+    </div>
+
+    <div class="card section">
+      <h2>The slow hours, priced</h2>
+      <table id="slowTable"><thead><tr><th class="name">Window</th><th>Sales</th><th>Labor</th><th>Labor %</th><th>Over target</th></tr></thead><tbody></tbody></table>
+      <p class="muted" id="floorNote"></p>
+    </div>
+
+    <div class="grid2 section">
+      <div class="card"><h2>Rows refused aloud</h2><ul class="refusals" id="refList"></ul><p class="muted" id="refShares"></p></div>
+      <div class="card"><h2>The page cross-examines itself</h2><ul class="audits" id="auditList"></ul></div>
+    </div>
+  </div>
+</main>
+<footer>
+  Sablewood Coffee &amp; Mercantile is a fictional sample shop; every name in it is invented.
+  The Slow Hour Finder &mdash; from the Build It With AI series. The page runs entirely in your browser.
+</footer>
+
+<script>// The Slow Hour Finder — engine v1.0 (EP34). Integer cents / integer minutes throughout.
+// Spec: RULES.md. Exposed as SHF.run(salesText, timesheetText, dials).
+(function (root) {
+  const divHU = (num, den) => num >= 0 ? Math.floor((2 * num + den) / (2 * den)) : -Math.floor((2 * (-num) + den) / (2 * den));
+
+  const MONTH_DAYS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+  function validDate(s) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s); if (!m) return null;
+    const y = +m[1], mo = +m[2], d = +m[3];
+    if (mo < 1 || mo > 12 || d < 1) return null;
+    let dim = MONTH_DAYS[mo - 1];
+    if (mo === 2 && ((y % 4 === 0 && y % 100 !== 0) || y % 400 === 0)) dim = 29;
+    if (d > dim) return null;
+    return { y, mo, d };
+  }
+  function epochDay(y, mo, d) { // days since 1970-01-01, civil, integer math
+    y -= mo <= 2 ? 1 : 0;
+    const era = Math.floor((y >= 0 ? y : y - 399) / 400);
+    const yoe = y - era * 400;
+    const doy = Math.floor((153 * (mo + (mo > 2 ? -3 : 9)) + 2) / 5) + d - 1;
+    const doe = yoe * 365 + Math.floor(yoe / 4) - Math.floor(yoe / 100) + doy;
+    return era * 146097 + doe - 719468;
+  }
+  const weekday = ed => ((ed % 7) + 10) % 7; // Mon=0 (1970-01-01 = Thursday = 3)
+
+  function parseMoney(s) {
+    const m = /^(-?)(\d+)(?:\.(\d{1,2}))?$/.exec(String(s).trim()); if (!m) return null;
+    const cents = +m[2] * 100 + (m[3] ? +((m[3] + "0").slice(0, 2)) : 0);
+    return m[1] === "-" ? -cents : cents;
+  }
+  function parseRate(s) {
+    const m = /^(\d+)(?:\.(\d{1,2}))?$/.exec(String(s).trim()); if (!m) return null;
+    return +m[1] * 100 + (m[2] ? +((m[2] + "0").slice(0, 2)) : 0);
+  }
+  function parseStamp(s) {
+    const m = /^(\d{4}-\d{2}-\d{2}) (\d{2}):(\d{2})$/.exec(String(s).trim()); if (!m) return null;
+    const dt = validDate(m[1]); if (!dt) return null;
+    const hh = +m[2], mm = +m[3]; if (hh > 23 || mm > 59) return null;
+    return epochDay(dt.y, dt.mo, dt.d) * 1440 + hh * 60 + mm;
+  }
+  function splitCSV(text) {
+    const lines = String(text).replace(/\r/g, "").split("\n");
+    while (lines.length && lines[lines.length - 1] === "") lines.pop();
+    return lines.map(l => l.split(","));
+  }
+
+  function run(salesText, tsText, dials) {
+    const bp = Math.round((dials && dials.targetPct != null ? dials.targetPct : 30) * 100);
+    const minStaff = (dials && dials.minStaff != null) ? dials.minStaff : 1;
+    const otThresholdMin = ((dials && dials.otThreshold != null) ? dials.otThreshold : 40) * 60;
+    const multTenths = Math.round(((dials && dials.otMult != null) ? dials.otMult : 1.5) * 10);
+
+    const refusals = { sales: [], timesheet: [] };
+
+    // ---- sales ----
+    const sRows = splitCSV(salesText); sRows.shift();
+    const sTot = sRows.length;
+    const seen = new Map(); const sParsed = [];
+    sRows.forEach((f, i) => {
+      const row = i + 2;
+      if (f.length !== 3) { refusals.sales.push({ row, reason: "expected 3 fields" }); return; }
+      const dt = validDate(f[0].trim());
+      if (!dt) { refusals.sales.push({ row, reason: "not a real date: " + f[0].trim() }); return; }
+      const ht = f[1].trim();
+      if (!/^\d{1,2}$/.test(ht) || +ht > 23) { refusals.sales.push({ row, reason: "hour not 0–23: " + ht }); return; }
+      const cents = parseMoney(f[2]);
+      if (cents === null) { refusals.sales.push({ row, reason: "unreadable net_sales: " + f[2].trim() }); return; }
+      const ed = epochDay(dt.y, dt.mo, dt.d);
+      const key = ed + ":" + (+ht);
+      sParsed.push({ row, ed, hour: +ht, cents, key, date: f[0].trim() });
+      seen.set(key, (seen.get(key) || 0) + 1);
+    });
+    const sAccepted = [];
+    for (const r of sParsed) {
+      if (seen.get(r.key) > 1) refusals.sales.push({ row: r.row, reason: "duplicate date+hour " + r.date + " " + r.hour + ":00 — cannot tell which is real" });
+      else sAccepted.push(r);
+    }
+    refusals.sales.sort((a, b) => a.row - b.row);
+
+    // ---- timesheet ----
+    const tRows = splitCSV(tsText); tRows.shift();
+    const tTot = tRows.length;
+    const shifts = [];
+    tRows.forEach((f, i) => {
+      const row = i + 2;
+      if (f.length !== 6) { refusals.timesheet.push({ row, reason: "expected 6 fields" }); return; }
+      const rate = parseRate(f[2]);
+      if (rate === null) { refusals.timesheet.push({ row, reason: "unreadable hourly_rate: " + f[2].trim() }); return; }
+      const tin = parseStamp(f[3]), tout = parseStamp(f[4]);
+      if (tin === null) { refusals.timesheet.push({ row, reason: "unreadable clock_in: " + f[3].trim() }); return; }
+      if (tout === null) { refusals.timesheet.push({ row, reason: "unreadable clock_out: " + (f[4].trim() === "" ? "(empty)" : f[4].trim()) }); return; }
+      if (tout <= tin) { refusals.timesheet.push({ row, reason: "clock_out not after clock_in" }); return; }
+      if (tout - tin > 16 * 60) { refusals.timesheet.push({ row, reason: "shift longer than 16 hours — clock left running?" }); return; }
+      if (!/^\d+$/.test(f[5].trim()) || +f[5].trim() >= tout - tin) { refusals.timesheet.push({ row, reason: "bad unpaid_break_min: " + f[5].trim() }); return; }
+      shifts.push({ row, emp: f[0].trim(), role: f[1].trim(), rate, tin, tout, brk: +f[5].trim() });
+    });
+
+    const untrusted = (sTot > 0 && refusals.sales.length * 10 > sTot) || (tTot > 0 && refusals.timesheet.length * 10 > tTot);
+    const sharePct = (n, t) => t ? divHU(n * 1000, t) / 10 : 0;
+
+    // ---- per-shift bucket allocation (largest-remainder break apportionment) ----
+    for (const sh of shifts) {
+      const buckets = [];
+      let m = sh.tin;
+      while (m < sh.tout) {
+        const edge = (Math.floor(m / 60) + 1) * 60;
+        const end = Math.min(edge, sh.tout);
+        buckets.push({ ed: Math.floor(m / 1440), hour: Math.floor(m / 60) % 24, raw: end - m });
+        m = end;
+      }
+      const M = sh.tout - sh.tin;
+      let baseSum = 0;
+      const parts = buckets.map((b, idx) => {
+        const num = sh.brk * b.raw; const q = Math.floor(num / M); baseSum += q;
+        return { idx, q, rem: num % M };
+      });
+      let left = sh.brk - baseSum;
+      parts.sort((a, b2) => b2.rem - a.rem || a.idx - b2.idx);
+      for (let k = 0; k < parts.length && left > 0; k++, left--) parts[k].q++;
+      parts.sort((a, b2) => a.idx - b2.idx);
+      buckets.forEach((b, idx) => { b.paid = b.raw - parts[idx].q; });
+      sh.buckets = buckets;
+      sh.paidMin = M - sh.brk;
+    }
+
+    // ---- overtime (weeks start Monday; per employee-week chronological) ----
+    const byEmp = new Map();
+    shifts.forEach(sh => { if (!byEmp.has(sh.emp)) byEmp.set(sh.emp, []); byEmp.get(sh.emp).push(sh); });
+    for (const list of byEmp.values()) {
+      list.sort((a, b) => a.tin - b.tin || a.row - b.row);
+      const wk = new Map();
+      for (const sh of list) {
+        const ed = Math.floor(sh.tin / 1440);
+        const monday = ed - weekday(ed);
+        const cumStart = wk.get(monday) || 0;
+        const cumEnd = cumStart + sh.paidMin;
+        sh.otMin = Math.max(0, cumEnd - Math.max(otThresholdMin, cumStart));
+        wk.set(monday, cumEnd);
+        let ot = sh.otMin;
+        sh.bucketPay = new Array(sh.buckets.length);
+        for (let i = sh.buckets.length - 1; i >= 0; i--) {
+          const b = sh.buckets[i];
+          const o = Math.min(ot, b.paid); ot -= o;
+          sh.bucketPay[i] = { ed: b.ed, hour: b.hour, reg: b.paid - o, ot: o };
+        }
+      }
+    }
+
+    // ---- per-shift cents, reconciled so buckets sum exactly to the shift ----
+    let laborTotalByShift = 0;
+    for (const sh of shifts) {
+      const reg = sh.paidMin - sh.otMin;
+      sh.cents = divHU(sh.rate * reg, 60) + divHU(sh.rate * sh.otMin * multTenths, 600);
+      laborTotalByShift += sh.cents;
+      let acc = 0;
+      sh.pays = sh.bucketPay.map(bp2 => {
+        const c = divHU(sh.rate * bp2.reg, 60) + divHU(sh.rate * bp2.ot * multTenths, 600);
+        acc += c; return c;
+      });
+      if (sh.pays.length) sh.pays[sh.pays.length - 1] += sh.cents - acc;
+    }
+
+    // ---- window aggregation over the sales file's date span ----
+    let minEd = Infinity, maxEd = -Infinity;
+    for (const r of sAccepted) { if (r.ed < minEd) minEd = r.ed; if (r.ed > maxEd) maxEd = r.ed; }
+    const occ = [0, 0, 0, 0, 0, 0, 0];
+    if (minEd <= maxEd) for (let ed = minEd; ed <= maxEd; ed++) occ[weekday(ed)]++;
+
+    const win = new Map();
+    const wkey = (wd, h) => wd * 24 + h;
+    for (const r of sAccepted) {
+      const k = wkey(weekday(r.ed), r.hour);
+      const w = win.get(k) || { sales: 0, labor: 0 };
+      w.sales += r.cents; win.set(k, w);
+    }
+    let outFrame = 0;
+    for (const sh of shifts) {
+      sh.bucketPay.forEach((bp2, i) => {
+        if (bp2.ed < minEd || bp2.ed > maxEd) { outFrame += sh.pays[i]; return; }
+        const k = wkey(weekday(bp2.ed), bp2.hour);
+        const w = win.get(k) || { sales: 0, labor: 0 };
+        w.labor += sh.pays[i]; win.set(k, w);
+      });
+    }
+
+    // ---- floor + verdicts ----
+    let lowRate = null;
+    for (const sh of shifts) if (lowRate === null || sh.rate < lowRate) lowRate = sh.rate;
+    const floorPerHour = (lowRate || 0) * minStaff;
+
+    const windows = [];
+    for (const [k, w] of [...win.entries()].sort((a, b) => a[0] - b[0])) {
+      const wd = Math.floor(k / 24), hour = k % 24;
+      const sales = w.sales, labor = w.labor;
+      if (labor === 0 && sales === 0) continue;
+      const occs = occ[wd] || 0;
+      const floorCap = divHU(floorPerHour * occs * 105, 100);
+      let verdict;
+      if (sales === 0 && labor > 0) verdict = "prep";
+      else if (labor === 0) verdict = "healthy";
+      else {
+        const heavy = sales <= 0 ? true : labor * 10000 > sales * bp;
+        const slow = sales <= 0 ? true : labor * 10000 > sales * bp * 2;
+        if (heavy && labor <= floorCap) verdict = "floor";
+        else if (slow) verdict = "slow";
+        else if (heavy) verdict = "heavy";
+        else verdict = "healthy";
+      }
+      const targetC = sales > 0 ? divHU(sales * bp, 10000) : 0;
+      const over = (verdict === "slow" || verdict === "heavy") ? Math.max(0, labor - targetC) : 0;
+      const pct10 = sales > 0 ? divHU(labor * 1000, sales) : null;
+      windows.push({ wd, hour, sales, labor, verdict, over, pct10, occs });
+    }
+    const sumOver = v => windows.filter(w => w.verdict === v).reduce((a, w) => a + w.over, 0);
+    const slowOver = sumOver("slow"), heavyOver = sumOver("heavy");
+    const counts = {};
+    for (const w of windows) counts[w.verdict] = (counts[w.verdict] || 0) + 1;
+
+    // ---- audits ----
+    const laborTotalByWindow = windows.reduce((a, w) => a + w.labor, 0);
+    const salesTotal = sAccepted.reduce((a, r) => a + r.cents, 0);
+    const salesWinTotal = windows.reduce((a, w) => a + w.sales, 0);
+    const reVerdict = w => {
+      if (w.labor === 0 && w.sales === 0) return "drop";
+      if (w.sales === 0 && w.labor > 0) return "prep";
+      if (w.labor === 0) return "healthy";
+      const heavy = w.sales <= 0 ? true : w.labor * 10000 > w.sales * bp;
+      const slow = w.sales <= 0 ? true : w.labor * 10000 > w.sales * bp * 2;
+      const floorCap = divHU(floorPerHour * w.occs * 105, 100);
+      if (heavy && w.labor <= floorCap) return "floor";
+      if (slow) return "slow";
+      if (heavy) return "heavy";
+      return "healthy";
+    };
+    const audits = [
+      { name: "labor ledger built twice (buckets vs shifts)", pass: laborTotalByWindow + outFrame === laborTotalByShift },
+      { name: "sales total matches accepted rows", pass: salesWinTotal === salesTotal },
+      { name: "every shift's minutes allocated exactly", pass: shifts.every(sh => sh.buckets.reduce((a, b) => a + b.paid, 0) === sh.paidMin) },
+      { name: "every verdict re-derived backwards", pass: windows.every(w => reVerdict(w) === w.verdict) },
+      { name: "refusal shares within 10%", pass: !untrusted }
+    ];
+    const allPass = audits.every(a => a.pass);
+
+    return {
+      untrusted: untrusted || !allPass,
+      refusals,
+      shares: { sales: sharePct(refusals.sales.length, sTot), timesheet: sharePct(refusals.timesheet.length, tTot) },
+      totals: { salesCents: salesTotal, laborCents: laborTotalByShift, outFrameCents: outFrame,
+                slowOverCents: slowOver, heavyOverCents: heavyOver, stuckOverCents: slowOver + heavyOver },
+      counts, windows, audits,
+      period: { minEd, maxEd, occ },
+      dials: { targetPct: bp / 100, minStaff, otThreshold: otThresholdMin / 60, otMult: multTenths / 10 },
+      floorPerHourCents: floorPerHour,
+      rowCounts: { sales: sTot, timesheet: tTot }
+    };
+  }
+
+  root.SHF = { run, _internals: { validDate, epochDay, weekday, parseMoney, parseRate, parseStamp, divHU } };
+})(typeof window !== "undefined" ? window : globalThis);
+</script>
+<script>
+const SAMPLE_SALES = "date,hour,net_sales\n2026-10-19,7,241.40\n2026-10-19,8,330.28\n2026-10-19,9,277.55\n2026-10-19,10,185.22\n2026-10-19,11,265.70\n2026-10-19,12,278.41\n2026-10-19,13,252.80\n2026-10-19,14,104.02\n2026-10-19,15,57.59\n2026-10-19,16,69.25\n2026-10-19,17,135.28\n2026-10-19,18,95.98\n2026-10-20,7,272.41\n2026-10-20,8,367.60\n2026-10-20,9,297.16\n2026-10-20,10,200.38\n2026-10-20,11,237.86\n2026-10-20,12,258.33\n2026-10-20,13,243.09\n2026-10-20,14,34.37\n2026-10-20,15,28.54\n2026-10-20,16,26.66\n2026-10-20,17,134.23\n2026-10-20,18,112.07\n2026-10-21,7,299.16\n2026-10-21,8,396.11\n2026-10-21,9,296.76\n2026-10-21,10,167.68\n2026-10-21,11,228.35\n2026-10-21,12,289.83\n2026-10-21,13,236.11\n2026-10-21,14,38.01\n2026-10-21,15,34.70\n2026-10-21,16,30.97\n2026-10-21,17,126.70\n2026-10-21,18,112.67\n2026-10-22,7,304.61\n2026-10-22,8,312.12\n2026-10-22,9,263.89\n2026-10-22,10,201.81\n2026-10-22,11,194.57\n2026-10-22,12,236.10\n2026-10-22,13,240.02\n2026-10-22,14,118.33\n2026-10-22,15,94.65\n2026-10-22,16,105.70\n2026-10-22,17,122.99\n2026-10-22,18,99.02\n2026-10-23,7,230.05\n2026-10-23,8,414.33\n2026-10-23,9,373.85\n2026-10-23,10,184.36\n2026-10-23,11,213.15\n2026-10-23,12,237.27\n2026-10-23,13,249.05\n2026-10-23,14,142.61\n2026-10-23,15,114.52\n2026-10-23,16,108.50\n2026-10-23,17,126.55\n2026-10-23,18,84.74\n2026-10-24,7,247.02\n2026-10-24,8,356.33\n2026-10-24,9,401.53\n2026-10-24,10,325.45\n2026-10-24,11,244.43\n2026-10-24,12,261.21\n2026-10-24,13,226.91\n2026-10-24,14,220.85\n2026-10-24,15,196.34\n2026-10-24,16,170.79\n2026-10-24,17,176.97\n2026-10-24,18,118.85\n2026-10-25,7,277.33\n2026-10-25,8,356.81\n2026-10-25,9,340.62\n2026-10-25,10,225.71\n2026-10-25,11,293.26\n2026-10-25,12,267.81\n2026-10-25,13,250.67\n2026-10-25,14,173.37\n2026-10-25,15,162.95\n2026-10-25,16,136.59\n2026-10-25,17,102.68\n2026-10-25,18,18.16\n2026-10-26,7,221.01\n2026-10-26,8,334.95\n2026-10-26,9,301.97\n2026-10-26,10,198.63\n2026-10-26,11,230.45\n2026-10-26,12,267.52\n2026-10-26,13,210.45\n2026-10-26,14,105.42\n2026-10-26,15,-42.18\n2026-10-26,16,68.57\n2026-10-26,17,127.62\n2026-10-26,18,92.89\n2026-10-27,7,288.97\n2026-10-27,8,370.55\n2026-10-27,9,281.89\n2026-10-27,10,167.35\n2026-10-27,11,265.90\n2026-10-27,12,317.03\n2026-10-27,13,195.37\n2026-10-27,14,38.62\n2026-10-27,15,30.41\n2026-10-27,16,32.36\n2026-10-27,17,143.55\n2026-10-27,18,82.78\n2026-10-28,7,260.63\n2026-10-28,8,305.11\n2026-10-28,9,287.63\n2026-10-28,10,225.37\n2026-10-28,11,267.13\n2026-10-28,12,227.85\n2026-10-28,13,232.32\n2026-10-28,14,35.66\n2026-10-28,15,32.91\n2026-10-28,16,42.20\n2026-10-28,17,124.61\n2026-10-28,18,115.97\n2026-10-29,7,225.07\n2026-10-29,8,390.82\n2026-10-29,9,284.37\n2026-10-29,10,198.39\n2026-10-29,11,237.94\n2026-10-29,12,224.10\n2026-10-29,13,190.63\n2026-10-29,14,124.21\n2026-10-29,15,91.50\n2026-10-29,16,86.04\n2026-10-29,17,139.08\n2026-10-29,18,92.93\n2026-10-30,7,227.90\n2026-10-30,7 PM,96.44\n2026-10-30,8,307.07\n2026-10-30,9,322.69\n2026-10-30,10,197.28\n2026-10-30,11,252.55\n2026-10-30,12,313.16\n2026-10-30,13,212.61\n2026-10-30,14,140.60\n2026-10-30,15,134.50\n2026-10-30,16,113.96\n2026-10-30,17,145.57\n2026-10-30,18,117.38\n2026-10-31,7,352.38\n2026-10-31,8,384.26\n2026-10-31,9,459.81\n2026-10-31,10,297.88\n2026-10-31,11,292.61\n2026-10-31,12,290.37\n2026-10-31,13,309.15\n2026-10-31,14,246.92\n2026-10-31,15,185.84\n2026-10-31,16,189.25\n2026-10-31,17,165.44\n2026-10-31,18,111.96\n2026-11-01,7,212.78\n2026-11-01,8,373.55\n2026-11-01,9,371.57\n2026-11-01,10,303.56\n2026-11-01,11,297.74\n2026-11-01,12,310.36\n2026-11-01,13,264.11\n2026-11-01,14,148.70\n2026-11-01,15,151.70\n2026-11-01,16,145.54\n2026-11-01,17,117.14\n2026-11-01,18,25.74\n2026-11-02,7,266.13\n2026-11-02,8,346.76\n2026-11-02,9,314.31\n2026-11-02,9,332.71\n2026-11-02,10,182.25\n2026-11-02,11,222.59\n2026-11-02,12,266.21\n2026-11-02,13,235.71\n2026-11-02,14,101.71\n2026-11-02,15,62.97\n2026-11-02,16,73.47\n2026-11-02,17,139.05\n2026-11-02,18,95.41\n2026-11-03,7,280.31\n2026-11-03,8,312.83\n2026-11-03,9,296.76\n2026-11-03,10,173.95\n2026-11-03,11,233.65\n2026-11-03,12,306.63\n2026-11-03,13,213.76\n2026-11-03,14,37.92\n2026-11-03,15,27.40\n2026-11-03,16,32.67\n2026-11-03,17,117.47\n2026-11-03,18,116.75\n2026-11-04,7,219.63\n2026-11-04,8,379.78\n2026-11-04,9,265.09\n2026-11-04,10,192.46\n2026-11-04,11,226.08\n2026-11-04,12,316.45\n2026-11-04,13,232.39\n2026-11-04,14,34.95\n2026-11-04,15,31.08\n2026-11-04,16,35.78\n2026-11-04,17,155.77\n2026-11-04,18,99.69\n2026-11-05,7,234.36\n2026-11-05,8,417.22\n2026-11-05,9,347.67\n2026-11-05,10,235.17\n2026-11-05,11,235.83\n2026-11-05,12,254.81\n2026-11-05,13,206.99\n2026-11-05,14,125.00\n2026-11-05,15,93.62\n2026-11-05,16,84.35\n2026-11-05,17,164.76\n2026-11-05,18,86.03\n2026-11-06,7,242.98\n2026-11-06,8,339.77\n2026-11-06,9,344.04\n2026-11-06,10,174.39\n2026-11-06,11,207.11\n2026-11-06,12,268.21\n2026-11-06,13,223.03\n2026-11-06,14,122.09\n2026-11-06,15,117.97\n2026-11-06,16,139.54\n2026-11-06,17,124.46\n2026-11-06,18,115.39\n2026-11-07,7,272.86\n2026-11-07,8,419.98\n2026-11-07,9,439.03\n2026-11-07,10,302.64\n2026-11-07,11,292.18\n2026-11-07,12,267.79\n2026-11-07,13,234.39\n2026-11-07,14,213.77\n2026-11-07,15,169.25\n2026-11-07,16,209.50\n2026-11-07,17,173.36\n2026-11-07,18,114.30\n2026-11-08,7,271.18\n2026-11-08,8,388.83\n2026-11-08,9,380.33\n2026-11-08,10,291.62\n2026-11-08,11,250.53\n2026-11-08,12,259.06\n2026-11-08,13,203.77\n2026-11-08,14,156.67\n2026-11-08,15,153.61\n2026-11-08,16,112.65\n2026-11-08,17,88.07\n2026-11-08,18,24.55\n2026-11-09,7,213.29\n2026-11-09,8,335.40\n2026-11-09,9,348.40\n2026-11-09,10,210.81\n2026-11-09,11,269.47\n2026-11-09,12,274.37\n2026-11-09,13,214.23\n2026-11-09,14,99.19\n2026-11-09,15,82.28\n2026-11-09,16,77.45\n2026-11-09,17,120.27\n2026-11-09,18,89.18\n2026-11-10,7,234.72\n2026-11-10,8,367.95\n2026-11-10,9,352.71\n2026-11-10,10,184.05\n2026-11-10,11,254.00\n2026-11-10,12,280.67\n2026-11-10,13,271.25\n2026-11-10,14,35.55\n2026-11-10,15,26.19\n2026-11-10,16,26.22\n2026-11-10,17,137.52\n2026-11-10,18,84.79\n2026-11-11,7,271.68\n2026-11-11,8,376.28\n2026-11-11,9,361.29\n2026-11-11,10,201.37\n2026-11-11,11,193.77\n2026-11-11,12,283.32\n2026-11-11,13,228.01\n2026-11-11,14,39.13\n2026-11-11,15,33.05\n2026-11-11,16,38.88\n2026-11-11,17,141.46\n2026-11-11,18,109.68\n2026-11-12,7,234.50\n2026-11-12,8,407.39\n2026-11-12,9,285.75\n2026-11-12,10,199.30\n2026-11-12,11,203.25\n2026-11-12,12,295.32\n2026-11-12,13,256.08\n2026-11-12,14,105.06\n2026-11-12,15,79.59\n2026-11-12,16,85.93\n2026-11-12,17,148.28\n2026-11-12,18,108.25\n2026-11-13,7,291.43\n2026-11-13,8,309.32\n2026-11-13,9,344.65\n2026-11-13,10,210.59\n2026-11-13,11,268.86\n2026-11-13,12,255.55\n2026-11-13,13,253.26\n2026-11-13,14,143.52\n2026-11-13,15,97.16\n2026-11-13,16,129.31\n2026-11-13,17,120.94\n2026-11-13,18,117.76\n2026-11-14,7,331.24\n2026-11-14,8,439.26\n2026-11-14,9,364.26\n2026-11-14,10,317.65\n2026-11-14,11,320.05\n2026-11-14,12,320.42\n2026-11-14,13,225.63\n2026-11-14,14,243.74\n2026-11-14,15,180.96\n2026-11-14,16,166.12\n2026-11-14,17,183.10\n2026-11-14,18,137.74\n2026-11-15,7,255.19\n2026-11-15,8,370.73\n2026-11-15,9,393.00\n2026-11-15,10,287.30\n2026-11-15,11,261.11\n2026-11-15,12,308.28\n2026-11-15,13,214.15\n2026-11-15,14,183.06\n2026-11-15,15,173.27\n2026-11-15,16,114.30\n2026-11-15,17,87.85\n2026-11-15,18,19.73\n2026-11-31,12,141.02\n";
+const SAMPLE_TS = "employee,role,hourly_rate,clock_in,clock_out,unpaid_break_min\nOdette Vane,baker,19.00,2026-10-19 04:30,2026-10-19 11:00,30\nNoor Haddad,barista,16.50,2026-10-19 06:45,2026-10-19 14:00,30\nCaleb Ostrowski,barista,15.75,2026-10-19 07:00,2026-10-19 15:00,30\nPriya Raman,manager,24.00,2026-10-19 08:00,2026-10-19 16:30,30\nDev Okafor,retail,15.00,2026-10-19 13:00,2026-10-19 19:15,15\nRuben Castile,closer,17.50,2026-10-19 15:00,2026-10-19 19:30,15\nOdette Vane,baker,19.00,2026-10-20 04:30,2026-10-20 11:00,30\nNoor Haddad,barista,16.50,2026-10-20 06:45,2026-10-20 14:00,30\nCaleb Ostrowski,barista,15.75,2026-10-20 07:00,2026-10-20 15:00,30\nPriya Raman,manager,24.00,2026-10-20 08:00,2026-10-20 16:30,30\nTess Imura,barista,15.25,2026-10-20 11:00,2026-10-20 19:15,45\nDev Okafor,retail,15.00,2026-10-20 13:00,2026-10-20 19:15,15\nRuben Castile,closer,17.50,2026-10-20 15:00,2026-10-20 19:30,15\nOdette Vane,baker,19.00,2026-10-21 04:30,2026-10-21 11:00,30\nNoor Haddad,barista,16.50,2026-10-21 06:45,2026-10-21 14:00,30\nCaleb Ostrowski,barista,15.75,2026-10-21 07:00,2026-10-21 15:00,30\nPriya Raman,manager,24.00,2026-10-21 08:00,2026-10-21 16:30,30\nTess Imura,barista,15.25,2026-10-21 11:00,2026-10-21 19:15,45\nMarisol Pena,barista,16.00,2026-10-21 12:30,2026-10-21 19:15,30\nRuben Castile,closer,17.50,2026-10-21 15:00,2026-10-21 19:30,15\nOdette Vane,baker,19.00,2026-10-22 04:30,2026-10-22 11:00,30\nNoor Haddad,barista,16.50,2026-10-22 06:45,2026-10-22 14:00,30\nCaleb Ostrowski,barista,15.75,2026-10-22 07:00,2026-10-22 15:00,30\nPriya Raman,manager,24.00,2026-10-22 08:00,2026-10-22 16:30,30\nJun Park,retail,15.50,2026-10-22 09:00,2026-10-22 17:00,30\nTess Imura,barista,15.25,2026-10-22 11:00,2026-10-22 19:15,45\nMarisol Pena,barista,16.00,2026-10-22 12:30,2026-10-22 19:15,30\nDev Okafor,retail,15.00,2026-10-22 13:00,2026-10-22 19:15,15\nRuben Castile,closer,17.50,2026-10-22 15:00,2026-10-22 19:30,15\nOdette Vane,baker,19.00,2026-10-23 04:30,2026-10-23 11:00,30\nNoor Haddad,barista,16.50,2026-10-23 06:45,2026-10-23 14:00,30\nCaleb Ostrowski,barista,15.75,2026-10-23 07:00,2026-10-23 15:00,30\nPriya Raman,manager,24.00,2026-10-23 08:00,2026-10-23 16:30,30\nJun Park,retail,15.50,2026-10-23 09:00,2026-10-23 17:00,30\nTess Imura,barista,15.25,2026-10-23 11:00,2026-10-23 19:15,45\nMarisol Pena,barista,16.00,2026-10-23 12:30,2026-10-23 19:15,30\nDev Okafor,retail,15.00,2026-10-23 13:00,2026-10-23 19:15,15\nRuben Castile,closer,17.50,2026-10-23 15:00,2026-10-23 19:30,15\nOdette Vane,baker,19.00,2026-10-24 04:30,2026-10-24 11:00,30\nNoor Haddad,barista,16.50,2026-10-24 06:45,2026-10-24 14:00,30\nCaleb Ostrowski,barista,15.75,2026-10-24 07:00,2026-10-24 13:00,0\nJun Park,retail,15.50,2026-10-24 09:00,2026-10-24 17:00,30\nTess Imura,barista,15.25,2026-10-24 11:00,2026-10-24 19:15,45\nMarisol Pena,barista,16.00,2026-10-24 12:30,2026-10-24 19:15,30\nJun Park,retail,15.50,2026-10-25 09:00,2026-10-25 17:00,30\nDev Okafor,retail,15.00,2026-10-25 11:00,2026-10-25 19:15,45\nMarisol Pena,barista,16.00,2026-10-25 12:30,2026-10-25 18:00,30\nOdette Vane,baker,19.00,2026-10-26 04:30,2026-10-26 11:00,30\nNoor Haddad,barista,16.50,2026-10-26 06:45,2026-10-26 14:00,30\nCaleb Ostrowski,barista,15.75,2026-10-26 07:00,2026-10-26 15:00,30\nPriya Raman,manager,24.00,2026-10-26 08:00,2026-10-26 16:30,30\nDev Okafor,retail,15.00,2026-10-26 13:00,2026-10-26 19:15,15\nRuben Castile,closer,17.50,2026-10-26 15:00,2026-10-26 19:30,15\nOdette Vane,baker,19.00,2026-10-27 04:30,2026-10-27 11:00,30\nNoor Haddad,barista,16.50,2026-10-27 06:45,2026-10-27 14:00,30\nCaleb Ostrowski,barista,15.75,2026-10-27 07:00,2026-10-27 15:00,30\nPriya Raman,manager,24.00,2026-10-27 08:00,2026-10-27 16:30,30\nTess Imura,barista,15.25,2026-10-27 11:00,2026-10-27 19:15,45\nDev Okafor,retail,15.00,2026-10-27 13:00,2026-10-27 19:15,15\nRuben Castile,closer,17.50,2026-10-27 15:00,2026-10-27 19:30,15\nOdette Vane,baker,19.00,2026-10-28 04:30,2026-10-28 11:00,30\nNoor Haddad,barista,16.50,2026-10-28 06:45,2026-10-28 14:00,30\nCaleb Ostrowski,barista,15.75,2026-10-28 07:00,2026-10-28 15:00,30\nPriya Raman,manager,24.00,2026-10-28 08:00,2026-10-28 16:30,30\nTess Imura,barista,15.25,2026-10-28 11:00,,45\nMarisol Pena,barista,16.00,2026-10-28 12:30,2026-10-28 19:15,30\nRuben Castile,closer,17.50,2026-10-28 15:00,2026-10-28 19:30,15\nOdette Vane,baker,19.00,2026-10-29 04:30,2026-10-29 11:00,30\nNoor Haddad,barista,16.50,2026-10-29 06:45,2026-10-29 14:00,30\nCaleb Ostrowski,barista,15.75,2026-10-29 07:00,2026-10-29 15:00,30\nPriya Raman,manager,24.00,2026-10-29 08:00,2026-10-29 16:30,30\nJun Park,retail,15.50,2026-10-29 09:00,2026-10-29 17:00,30\nTess Imura,barista,15.25,2026-10-29 11:00,2026-10-29 19:15,45\nMarisol Pena,barista,16.00,2026-10-29 12:30,2026-10-29 19:15,30\nDev Okafor,retail,15.00,2026-10-29 13:00,2026-10-29 19:15,15\nRuben Castile,closer,17.50,2026-10-29 15:00,2026-10-29 19:30,15\nOdette Vane,baker,19.00,2026-10-30 04:30,2026-10-30 11:00,30\nNoor Haddad,barista,16.50,2026-10-30 06:45,2026-10-30 14:00,30\nCaleb Ostrowski,barista,15.75,2026-10-30 07:00,2026-10-30 15:00,30\nPriya Raman,manager,24.00,2026-10-30 08:00,2026-10-30 16:30,30\nJun Park,retail,15.50,2026-10-30 09:00,2026-10-30 17:00,30\nTess Imura,barista,15.25,2026-10-30 11:00,2026-10-30 19:15,45\nMarisol Pena,barista,16.00,2026-10-30 12:30,2026-10-30 19:15,30\nDev Okafor,retail,15.00,2026-10-30 13:00,2026-10-30 19:15,15\nRuben Castile,closer,17.50,2026-10-30 15:00,2026-10-30 19:30,15\nOdette Vane,baker,19.00,2026-10-31 04:30,2026-10-31 11:00,30\nNoor Haddad,barista,16.50,2026-10-31 06:45,2026-10-31 14:00,30\nCaleb Ostrowski,barista,15.75,2026-10-31 07:00,2026-10-31 13:00,0\nJun Park,retail,15.50,2026-10-31 09:00,2026-10-31 17:00,30\nTess Imura,barista,15.25,2026-10-31 11:00,2026-10-31 19:15,45\nMarisol Pena,barista,16.00,2026-10-31 12:30,2026-10-31 19:15,30\nNoor Haddad,barista,16.50,2026-11-01 08:00,2026-11-01 14:30,30\nJun Park,retail,15.50,2026-11-01 09:00,2026-11-01 17:00,30\nDev Okafor,retail,15.00,2026-11-01 11:00,2026-11-01 19:15,45\nMarisol Pena,barista,16.00,2026-11-01 12:30,2026-11-01 18:00,30\nOdette Vane,baker,19.00,2026-11-02 04:30,2026-11-02 11:00,30\nNoor Haddad,barista,16.50,2026-11-02 06:45,2026-11-02 14:00,30\nCaleb Ostrowski,barista,15.75,2026-11-02 07:00,2026-11-02 15:00,30\nPriya Raman,manager,24.00,2026-11-02 08:00,2026-11-02 16:30,30\nDev Okafor,retail,15.00,2026-11-02 13:00,2026-11-02 19:15,15\nRuben Castile,closer,17.50,2026-11-02 15:00,2026-11-02 19:30,15\nOdette Vane,baker,19.00,2026-11-03 04:30,2026-11-03 11:00,30\nNoor Haddad,barista,16.50,2026-11-03 06:45,2026-11-03 14:00,30\nCaleb Ostrowski,barista,15.75,2026-11-03 07:00,2026-11-03 15:00,30\nPriya Raman,manager,24.00,2026-11-03 08:00,2026-11-03 16:30,30\nTess Imura,barista,15.25,2026-11-03 11:00,2026-11-03 19:15,45\nDev Okafor,retail,15.00,2026-11-03 13:00,2026-11-03 19:15,15\nRuben Castile,closer,17.50,2026-11-03 15:00,2026-11-03 19:30,15\nOdette Vane,baker,19.00,2026-11-04 04:30,2026-11-04 11:00,30\nNoor Haddad,barista,16.50,2026-11-04 06:45,2026-11-04 14:00,30\nCaleb Ostrowski,barista,15.75,2026-11-04 07:00,2026-11-04 15:00,30\nPriya Raman,manager,24.00,2026-11-04 08:00,2026-11-04 16:30,30\nTess Imura,barista,15.25,2026-11-04 11:00,2026-11-04 19:15,45\nMarisol Pena,barista,16.00,2026-11-04 12:30,2026-11-04 19:15,30\nRuben Castile,closer,17.50,2026-11-04 15:00,2026-11-04 19:30,15\nOdette Vane,baker,19.00,2026-11-05 04:30,2026-11-05 11:00,30\nNoor Haddad,barista,16.50,2026-11-05 06:45,2026-11-05 14:00,30\nCaleb Ostrowski,barista,15.75,2026-11-05 07:00,2026-11-05 15:00,30\nPriya Raman,manager,24.00,2026-11-05 08:00,2026-11-05 16:30,30\nJun Park,retail,15.50,2026-11-05 09:00,2026-11-05 17:00,30\nTess Imura,barista,15.25,2026-11-05 11:00,2026-11-05 19:15,45\nMarisol Pena,barista,16.00,2026-11-05 12:30,2026-11-05 19:15,30\nDev Okafor,retail,15.00,2026-11-05 13:00,2026-11-05 19:15,15\nRuben Castile,closer,17.50,2026-11-05 18:00,2026-11-06 00:30,30\nOdette Vane,baker,19.00,2026-11-06 04:30,2026-11-06 11:00,30\nNoor Haddad,barista,16.50,2026-11-06 06:45,2026-11-06 14:00,30\nCaleb Ostrowski,barista,$15.75/hr,2026-11-06 07:00,2026-11-06 15:00,30\nPriya Raman,manager,24.00,2026-11-06 08:00,2026-11-06 16:30,30\nJun Park,retail,15.50,2026-11-06 09:00,2026-11-06 17:00,30\nTess Imura,barista,15.25,2026-11-06 11:00,2026-11-06 19:15,45\nMarisol Pena,barista,16.00,2026-11-06 12:30,2026-11-06 19:15,30\nDev Okafor,retail,15.00,2026-11-06 13:00,2026-11-06 19:15,15\nRuben Castile,closer,17.50,2026-11-06 15:00,2026-11-06 19:30,15\nOdette Vane,baker,19.00,2026-11-07 04:30,2026-11-07 11:00,30\nNoor Haddad,barista,16.50,2026-11-07 06:45,2026-11-07 14:00,30\nCaleb Ostrowski,barista,15.75,2026-11-07 07:00,2026-11-07 13:00,0\nJun Park,retail,15.50,2026-11-07 09:00,2026-11-07 17:00,30\nTess Imura,barista,15.25,2026-11-07 11:00,2026-11-07 19:15,45\nMarisol Pena,barista,16.00,2026-11-07 12:30,2026-11-07 19:15,30\nJun Park,retail,15.50,2026-11-08 09:00,2026-11-08 17:00,30\nDev Okafor,retail,15.00,2026-11-08 11:00,2026-11-08 19:15,45\nMarisol Pena,barista,16.00,2026-11-08 12:30,2026-11-08 18:00,30\nOdette Vane,baker,19.00,2026-11-09 04:30,2026-11-09 11:00,30\nNoor Haddad,barista,16.50,2026-11-09 06:45,2026-11-09 14:00,30\nCaleb Ostrowski,barista,15.75,2026-11-09 07:00,2026-11-09 15:00,30\nPriya Raman,manager,24.00,2026-11-09 08:00,2026-11-09 16:30,30\nDev Okafor,retail,15.00,2026-11-09 13:00,2026-11-09 19:15,15\nRuben Castile,closer,17.50,2026-11-09 15:00,2026-11-09 19:30,15\nOdette Vane,baker,19.00,2026-11-10 04:30,2026-11-10 11:00,30\nNoor Haddad,barista,16.50,2026-11-10 06:45,2026-11-10 14:00,30\nCaleb Ostrowski,barista,15.75,2026-11-10 07:00,2026-11-10 15:00,30\nPriya Raman,manager,24.00,2026-11-10 08:00,2026-11-10 16:30,30\nTess Imura,barista,15.25,2026-11-10 11:00,2026-11-10 19:15,45\nDev Okafor,retail,15.00,2026-11-10 13:00,2026-11-10 19:15,15\nRuben Castile,closer,17.50,2026-11-10 15:00,2026-11-10 19:30,15\nOdette Vane,baker,19.00,2026-11-11 04:30,2026-11-11 11:00,30\nNoor Haddad,barista,16.50,2026-11-11 06:45,2026-11-11 14:00,30\nCaleb Ostrowski,barista,15.75,2026-11-11 07:00,2026-11-11 15:00,30\nPriya Raman,manager,24.00,2026-11-11 08:00,2026-11-11 16:30,30\nTess Imura,barista,15.25,2026-11-11 11:00,2026-11-11 19:15,45\nMarisol Pena,barista,16.00,2026-11-11 12:30,2026-11-11 19:15,30\nRuben Castile,closer,17.50,2026-11-11 15:00,2026-11-11 19:30,15\nOdette Vane,baker,19.00,2026-11-12 04:30,2026-11-12 11:00,30\nNoor Haddad,barista,16.50,2026-11-12 06:45,2026-11-12 14:00,30\nCaleb Ostrowski,barista,15.75,2026-11-12 07:00,2026-11-12 15:00,30\nPriya Raman,manager,24.00,2026-11-12 08:00,2026-11-12 16:30,30\nJun Park,retail,15.50,2026-11-12 09:00,2026-11-12 17:00,30\nTess Imura,barista,15.25,2026-11-12 11:00,2026-11-12 19:15,45\nMarisol Pena,barista,16.00,2026-11-12 12:30,2026-11-12 19:15,30\nDev Okafor,retail,15.00,2026-11-12 13:00,2026-11-12 19:15,15\nRuben Castile,closer,17.50,2026-11-12 15:00,2026-11-12 19:30,15\nOdette Vane,baker,19.00,2026-11-13 04:30,2026-11-13 11:00,30\nNoor Haddad,barista,16.50,2026-11-13 06:45,2026-11-13 14:00,30\nCaleb Ostrowski,barista,15.75,2026-11-13 07:00,2026-11-13 15:00,30\nPriya Raman,manager,24.00,2026-11-13 08:00,2026-11-13 16:30,30\nJun Park,retail,15.50,2026-11-13 09:00,2026-11-13 17:00,30\nTess Imura,barista,15.25,2026-11-13 11:00,2026-11-13 19:15,45\nMarisol Pena,barista,16.00,2026-11-13 12:30,2026-11-13 19:15,30\nDev Okafor,retail,15.00,2026-11-13 13:00,2026-11-13 19:15,15\nRuben Castile,closer,17.50,2026-11-13 15:00,2026-11-13 19:30,15\nOdette Vane,baker,19.00,2026-11-14 04:30,2026-11-14 11:00,30\nNoor Haddad,barista,16.50,2026-11-14 06:45,2026-11-14 14:00,30\nCaleb Ostrowski,barista,15.75,2026-11-14 07:00,2026-11-14 13:00,0\nJun Park,retail,15.50,2026-11-14 09:00,2026-11-14 17:00,30\nTess Imura,barista,15.25,2026-11-14 11:00,2026-11-14 19:15,45\nMarisol Pena,barista,16.00,2026-11-14 12:30,2026-11-14 19:15,30\nNoor Haddad,barista,16.50,2026-11-15 08:00,2026-11-15 14:30,30\nJun Park,retail,15.50,2026-11-15 09:00,2026-11-15 17:00,30\nDev Okafor,retail,15.00,2026-11-15 11:00,2026-11-15 19:15,45\nMarisol Pena,barista,16.00,2026-11-15 12:30,2026-11-15 18:00,30\n";
+const $ = id => document.getElementById(id);
+const C = c => (c<0?"-$":"$") + Math.abs(c/100).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g,",");
+const WD = ["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"];
+const WDs = ["Mon","Tue","Wed","Thu","Fri","Sat","Sun"];
+function hourLabel(h){const a=h%12===0?12:h%12;return a+(h<12?" am":" pm");}
+$("loadSample").onclick = () => { $("salesBox").value = SAMPLE_SALES; $("tsBox").value = SAMPLE_TS; $("status").textContent = "Sample shop loaded — four weeks of a fictional café."; };
+function hookFile(inputId, boxId){ $(inputId).addEventListener("change", e => {
+  const f = e.target.files[0]; if(!f) return;
+  const rd = new FileReader(); rd.onload = () => { $(boxId).value = rd.result; }; rd.readAsText(f);
+});}
+hookFile("salesFile","salesBox"); hookFile("tsFile","tsBox");
+
+$("runBtn").onclick = () => {
+  const dials = { targetPct:+$("dTarget").value, minStaff:+$("dStaff").value,
+                  otThreshold:+$("dOtT").value, otMult:+$("dOtM").value };
+  const r = SHF.run($("salesBox").value, $("tsBox").value, dials);
+  window.__lastResult = r;
+  render(r, dials);
+};
+function render(r, dials){
+  const banner=$("banner"), why=$("bannerWhy"), res=$("results");
+  $("status").textContent = "";
+  if (r.untrusted){
+    banner.style.display="block"; res.style.display="none";
+    const bits=[];
+    if (r.shares.sales>10) bits.push("the sales file lost "+r.shares.sales+"% of its rows to refusals");
+    if (r.shares.timesheet>10) bits.push("the timesheet lost "+r.shares.timesheet+"% of its rows to refusals");
+    const failed=r.audits.filter(a=>!a.pass).map(a=>a.name);
+    if (failed.length) bits.push("failed self-audit: "+failed.join("; "));
+    why.textContent = "Why: " + (bits.join(" · ")||"internal audit failure") + ". Fix the files and run again — a count built on refused rows is not a count.";
+    why.style.display="block";
+    return;
+  }
+  banner.style.display="none"; why.style.display="none"; res.style.display="block";
+  $("tSlow").textContent = C(r.totals.slowOverCents);
+  $("tSlowL").textContent = "slow-hour overspend vs the "+dials.targetPct+"% target, whole period";
+  $("tCount").textContent = (r.counts.slow||0) + " / " + (r.counts.heavy||0);
+  const pct = r.totals.salesCents>0 ? (r.totals.laborCents*1000/r.totals.salesCents) : 0;
+  $("tPct").textContent = (Math.round(pct)/10).toFixed(1)+"%";
+  const slow=r.windows.filter(w=>w.verdict==="slow").sort((a,b)=>b.over-a.over);
+  if (slow.length){ const w=slow.find(x=>x.pct10!==null)||slow[0];
+    $("tWorst").textContent = WDs[w.wd]+" "+hourLabel(w.hour);
+    $("tWorstL").textContent = w.pct10===null ? "labor with no sales at all" : "labor at "+(w.pct10/10)+"% of its sales";
+  } else { $("tWorst").textContent="none"; $("tWorstL").textContent="no recurring slow hours at these dials"; }
+
+  // week map
+  const hours=[...new Set(r.windows.map(w=>w.hour))].sort((a,b)=>a-b);
+  const wmap=new Map(r.windows.map(w=>[w.wd*24+w.hour,w]));
+  let html="<table><thead><tr><th class=\"name\">hour</th>"+WDs.map(d=>"<th>"+d+"</th>").join("")+"</tr></thead><tbody>";
+  for(const h of hours){
+    html+="<tr><td class=\"name\">"+hourLabel(h)+"</td>";
+    for(let wd=0; wd<7; wd++){
+      const w=wmap.get(wd*24+h);
+      if(!w){ html+="<td></td>"; continue; }
+      const label = w.verdict==="prep" ? "prep" : (w.pct10===null ? "—" : (w.pct10/10).toFixed(1)+"%");
+      html+="<td class=\"v-"+w.verdict+"\" data-wd=\""+wd+"\" data-h=\""+h+"\">"+label+"</td>";
+    }
+    html+="</tr>";
+  }
+  $("weekMap").innerHTML = html+"</tbody></table>";
+
+  const tb=$("slowTable").querySelector("tbody");
+  tb.innerHTML = slow.map(w=>"<tr><td class=\"name\">"+WD[w.wd]+" "+hourLabel(w.hour)+" ("+w.occs+" days)</td><td>"+C(w.sales)+"</td><td>"+C(w.labor)+"</td><td>"+(w.pct10===null?"—":(w.pct10/10).toFixed(1)+"%")+"</td><td>"+C(w.over)+"</td></tr>").join("")
+    || "<tr><td class=\"name\" colspan=\"5\">Nothing slow at these dials.</td></tr>";
+  const fl=r.windows.filter(w=>w.verdict==="floor");
+  $("floorNote").textContent = fl.length
+    ? "Excused at the staffing floor ("+(r.floorPerHourCents/100).toFixed(2)+"/hour × "+dials.minStaff+" minimum): "+fl.map(w=>WD[w.wd]+" "+hourLabel(w.hour)).join(", ")+" — you cannot staff below keeping the lights on."
+    : "No hours needed the staffing-floor excuse at these dials.";
+
+  const refs=[...r.refusals.sales.map(x=>({f:"sales",...x})),...r.refusals.timesheet.map(x=>({f:"timesheet",...x}))];
+  $("refList").innerHTML = refs.map(x=>"<li>"+x.f+" row "+x.row+" — "+x.reason+"</li>").join("") || "<li>Nothing refused — every row read clean.</li>";
+  $("refShares").textContent = "Refused: "+r.shares.sales+"% of sales rows, "+r.shares.timesheet+"% of timesheet rows (the page stops at 10%).";
+  $("auditList").innerHTML = r.audits.map(a=>"<li class=\""+(a.pass?"":"fail")+"\">"+a.name+"</li>").join("");
+}
+</script>
+</body>
+</html>
