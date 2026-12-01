@@ -178,9 +178,15 @@ footer a{color:var(--mute)}
 @keyframes fade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 @media print{.bar,.intake,.dials,.actions,.isobars,footer a.lnk,.tbtn{display:none!important} body{background:#fff;color:#000} .card,.tile,.day,.now{border-color:#bbb}}
+
+/* phones: the bar hides "More free tools", so a slim strip above the page leads back to all tools (12-01) */
+.allt-strip{display:none}
+@media (max-width:640px){.allt-strip{display:flex;align-items:center;gap:6px;position:relative;z-index:60;padding:10px max(16px,env(safe-area-inset-left,0px));font-size:14px;font-weight:600;line-height:1.2;letter-spacing:normal;text-transform:none;color:inherit;text-decoration:none;border-bottom:1px solid color-mix(in srgb,currentColor 14%,transparent)}}}}
+@media print{.allt-strip{display:none!important}}
 </style>
 </head>
 <body>
+<a class="allt-strip" href="https://jonathangeorgegatz.github.io/tools/">← All free tools</a>
 <header class="bar"><div class="wrap">
   <svg class="logo" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="var(--brand)"/><circle cx="24" cy="24" r="11" fill="var(--coral)"/><path d="M18 46h28a9 9 0 0 0-2-17.8A12 12 0 0 0 21 31a7.5 7.5 0 0 0-3 15z" fill="var(--surface)" opacity=".95"/></svg>
   <b>The Slow Hour Finder</b><span class="pill hide-s">● runs offline · files stay on your computer</span>
